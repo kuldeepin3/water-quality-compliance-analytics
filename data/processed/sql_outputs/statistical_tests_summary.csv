@@ -1,0 +1,6 @@
+test,statistic,p_value,effect_or_note
+Chi-Square: SVI Tier vs Health Violation (Y/N),421.3455,5.2634e-91,"dof=3, High=18.98% vs Low=10.18%"
+Mann-Whitney U: High SVI > Low SVI Health Viol,68129964.0,7.8906e-80,Odds Ratio=2.07x
+Kruskal-Wallis: Health Viol across Pop Size Tiers,70.886,1.4755e-14,5 EPA population tiers
+Chi-Square: Site Visit Deficiency vs Health Viol,1295.3429,1.1622e-283,OR=2.59x (24.5% vs 11.1%)
+Spearman Rho: Avg SVI vs Health Violations,0.0964,5.0947e-98,"n=47,332 systems"

@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>U.S. Drinking Water Compliance &amp; Equity Dashboard</title>
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a; --card: #1e293b; --border: #334155;
+      --text: #f8fafc; --muted: #94a3b8; --accent: #38bdf8; --danger: #f43f5e; --warn: #f59e0b;
+    }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 20px 28px; }
+    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 20px; border-bottom: 1px solid var(--border); padding-bottom: 14px; }
+    h1 { margin: 0; font-size: 1.45rem; font-weight: 700; }
+    .subtitle { color: var(--muted); font-size: 0.85rem; margin-top: 4px; }
+    .filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+    select { background: var(--card); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; font-size: 0.85rem; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 14px; margin-bottom: 20px; }
+    .kpi { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+    .kpi-label { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .kpi-val { font-size: 1.65rem; font-weight: 700; margin-top: 6px; color: var(--accent); }
+    .kpi-val.danger { color: var(--danger); }
+    .kpi-val.warn { color: var(--warn); }
+    .charts-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; margin-bottom: 20px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
+    .card h2 { margin: 0 0 8px 0; font-size: 0.95rem; font-weight: 600; color: #e2e8f0; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+    th, td { padding: 9px 10px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { color: var(--muted); font-weight: 600; background: #0f172a; position: sticky; top: 0; }
+    tr:hover { background: rgba(56, 189, 248, 0.08); }
+    .badge { padding: 2px 8px; border-radius: 999px; font-weight: 600; font-size: 0.75rem; background: rgba(244,63,94,0.2); color: #fda4af; }
+    @media (max-width: 960px) { .charts-grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>U.S. Drinking Water Quality &amp; Equity Risk Dashboard</h1>
+      <div class="subtitle">EPA ECHO SDWIS (2021–2026 YTD) &times; CDC/ATSDR Social Vulnerability Index (2022) &bull; Live SQLite Query</div>
+    </div>
+    <div class="filters">
+      <select id="stateFilter">
+        <option value="ALL">All States / Territories</option>
+        {% for s in states %}<option value="{{ s }}">{{ s }}</option>{% endfor %}
+      </select>
+      <select id="sviFilter">
+        <option value="ALL">All SVI Tiers</option>
+        {% for t in svi_tiers %}<option value="{{ t }}">{{ t }}</option>{% endfor %}
+      </select>
+      <select id="popFilter">
+        <option value="ALL">All Population Tiers</option>
+        {% for p in pop_tiers %}<option value="{{ p }}">{{ p }}</option>{% endfor %}
+      </select>
+    </div>
+  </header>
+
+  <section class="kpi-grid">
+    <div class="kpi"><div class="kpi-label">Active CWS Systems</div><div class="kpi-val" id="k-sys">-</div></div>
+    <div class="kpi"><div class="kpi-label">Population Served</div><div class="kpi-val" id="k-pop">-</div></div>
+    <div class="kpi"><div class="kpi-label">Total Violations</div><div class="kpi-val" id="k-viol">-</div></div>
+    <div class="kpi"><div class="kpi-label">Health-Based Violations</div><div class="kpi-val danger" id="k-health">-</div></div>
+    <div class="kpi"><div class="kpi-label">Unresolved Backlog</div><div class="kpi-val warn" id="k-unres">-</div></div>
+    <div class="kpi"><div class="kpi-label">Avg Days to RTC</div><div class="kpi-val" id="k-rtc">-</div></div>
+  </section>
+
+  <section class="charts-grid">
+    <div class="card"><h2>Annual Violation Trend (2021–2026* YTD)</h2><div id="chart-trend" style="height:310px;"></div></div>
+    <div class="card"><h2>Environmental Equity: % Systems w/ Health Violation by SVI Tier</h2><div id="chart-svi" style="height:310px;"></div></div>
+    <div class="card"><h2>Top 10 Contaminants / Rules Driving Health Violations</h2><div id="chart-contam" style="height:320px;"></div></div>
+    <div class="card"><h2>Top 15 States by Health Violations per 100 Systems</h2><div id="chart-states" style="height:320px;"></div></div>
+  </section>
+
+  <section class="card">
+    <h2>Top 20 Priority Systems for Regulatory Intervention (Composite Risk Score 0–100)</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>PWSID</th><th>System Name</th><th>State</th><th>Size Tier</th>
+            <th>Pop. Served</th><th>Avg SVI</th><th>Health Viol</th><th>Unresolved</th><th>Site Deficiencies</th><th>Risk Score</th>
+          </tr>
+        </thead>
+        <tbody id="priority-body"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <script>
+    const makeLayout = (extra = {}) => ({
+      paper_bgcolor: "rgba(0,0,0,0)",
+      plot_bgcolor: "rgba(0,0,0,0)",
+      font: { color: "#cbd5e1", size: 11 },
+      margin: { t: 16, r: 16, b: 44, l: 52 },
+      ...extra,
+      xaxis: { gridcolor: "#334155", ...(extra.xaxis || {}) },
+      yaxis: { gridcolor: "#334155", ...(extra.yaxis || {}) }
+    });
+
+    const fmt = n => n == null ? "N/A" : Number(n).toLocaleString();
+
+    async function loadDashboard() {
+      const state = document.getElementById("stateFilter").value;
+      const svi = document.getElementById("sviFilter").value;
+      const pop = document.getElementById("popFilter").value;
+      const res = await fetch(`/api/dashboard?state=${encodeURIComponent(state)}&svi_tier=${encodeURIComponent(svi)}&pop_tier=${encodeURIComponent(pop)}`);
+      const d = await res.json();
+
+      document.getElementById("k-sys").textContent = fmt(d.kpis.active_systems);
+      document.getElementById("k-pop").textContent = d.kpis.pop_served >= 1e6 ? (d.kpis.pop_served / 1e6).toFixed(1) + "M" : fmt(d.kpis.pop_served);
+      document.getElementById("k-viol").textContent = fmt(d.kpis.total_violations);
+      const hpct = d.kpis.total_violations ? ((100 * d.kpis.health_violations) / d.kpis.total_violations).toFixed(1) + "%" : "0%";
+      document.getElementById("k-health").textContent = `${fmt(d.kpis.health_violations)} (${hpct})`;
+      document.getElementById("k-unres").textContent = fmt(d.kpis.unresolved_violations);
+      document.getElementById("k-rtc").textContent = d.kpis.avg_days_to_rtc ? d.kpis.avg_days_to_rtc + " d" : "N/A";
+
+      // 1. Trend
+      const yrs = d.trend.map(r => r.viol_year === 2026 ? "2026*" : String(r.viol_year));
+      Plotly.newPlot("chart-trend", [
+        { x: yrs, y: d.trend.map(r => r.total_violations - r.health_violations), name: "Monitoring/Reporting", type: "bar", marker: { color: "#38bdf8" } },
+        { x: yrs, y: d.trend.map(r => r.health_violations), name: "Health-Based", type: "bar", marker: { color: "#f43f5e" } }
+      ], makeLayout({ barmode: "stack", legend: { orientation: "h", y: 1.12 } }), { responsive: true });
+
+      // 2. SVI
+      const order = ["Low (0.00-0.25)", "Low-Moderate (0.25-0.50)", "Moderate-High (0.50-0.75)", "High (0.75-1.00)"];
+      const sviSorted = order.map(k => d.svi_data.find(x => x.svi_tier === k)).filter(Boolean);
+      Plotly.newPlot("chart-svi", [{
+        x: sviSorted.map(r => r.svi_tier),
+        y: sviSorted.map(r => r.pct_health_sys),
+        text: sviSorted.map(r => r.pct_health_sys + "%"),
+        textposition: "outside",
+        type: "bar",
+        marker: { color: ["#22c55e", "#14b8a6", "#f59e0b", "#f43f5e"] }
+      }], makeLayout({ yaxis: { title: "% Systems w/ Health Viol", range: [0, 23] } }), { responsive: true });
+
+      // 3. Contaminants
+      const cRev = [...d.contaminants].reverse();
+      Plotly.newPlot("chart-contam", [{
+        y: cRev.map(r => r.contaminant.slice(0, 32)),
+        x: cRev.map(r => r.health_violations),
+        type: "bar", orientation: "h", marker: { color: "#f43f5e" }
+      }], makeLayout({ margin: { t: 10, r: 20, b: 36, l: 210 } }), { responsive: true });
+
+      // 4. States
+      const sRev = [...d.top_states].reverse();
+      Plotly.newPlot("chart-states", [{
+        y: sRev.map(r => r.state_code),
+        x: sRev.map(r => r.health_per_100),
+        type: "bar", orientation: "h", marker: { color: "#f59e0b" }
+      }], makeLayout({ xaxis: { title: "Health Violations per 100 Systems" } }), { responsive: true });
+
+      // 5. Priority Table
+      const tbody = document.getElementById("priority-body");
+      tbody.innerHTML = d.priority.map(r => `
+        <tr>
+          <td><code>${r.pwsid}</code></td>
+          <td>${r.pws_name}</td>
+          <td>${r.state_code}</td>
+          <td>${r.pop_size_tier}</td>
+          <td>${fmt(r.population_served_count)}</td>
+          <td>${r.avg_svi}</td>
+          <td>${r.health_violations}</td>
+          <td>${r.unresolved_violations}</td>
+          <td>${r.sig_deficiencies}</td>
+          <td><span class="badge">${r.risk_score}</span></td>
+        </tr>
+      `).join("");
+    }
+
+    ["stateFilter", "sviFilter", "popFilter"].forEach(id => document.getElementById(id).addEventListener("change", loadDashboard));
+    loadDashboard();
+  </script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+# Raw and large processed data files (reproducible via src/ scripts)
+data/raw/
+data/processed/*.csv
+data/processed/*.db
+data/processed/powerbi/
+!data/processed/sql_outputs/*.csv
+
+# Python & IDE artifacts
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.vscode/
+.DS_Store
